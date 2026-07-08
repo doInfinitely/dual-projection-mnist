@@ -1,0 +1,190 @@
+<!doctype html><html><head><title>MCTS mutants</title><style>
+body{margin:0;background:#15171b;color:#edeef0;overflow:hidden;
+font:13px ui-monospace,Menlo,monospace}
+#hdr{padding:8px 14px;border-bottom:1px solid #2e323a;display:flex;gap:18px;
+flex-wrap:wrap;align-items:center}
+#hdr b{color:#4d8fe0}
+button{background:#262a31;color:#edeef0;border:1px solid #2e323a;
+padding:3px 10px;cursor:pointer;font:inherit;border-radius:4px}
+.ctl{display:flex;align-items:center;gap:6px;color:#858b96}
+.ctl input{width:110px;accent-color:#4d8fe0}
+#tip{position:fixed;display:none;background:#1c1f24;border:1px solid #2e323a;
+padding:8px 10px;border-radius:4px;pointer-events:none;z-index:9;
+line-height:1.5}
+canvas{display:block;cursor:grab}
+canvas.drag{cursor:grabbing}
+</style></head><body>
+<div id="hdr">
+  <button id="mode">layout: force</button>
+  <span id="stats"></span>
+  <span class="ctl">c <input id="s_c" type="range" min="-3" max="-0.5"
+    step="0.05" value="-1.52"><b id="v_c">0.030</b></span>
+  <span class="ctl">step&times; <input id="s_m" type="range" min="-1" max="1"
+    step="0.05" value="0"><b id="v_m">1.00</b></span>
+  <span class="ctl">workers <input id="s_k" type="range" min="4" max="9"
+    step="1" value="5"><b id="v_k">32</b></span>
+  <button id="apply">apply</button>
+</div>
+<div id="tip"></div>
+<canvas id="cv"></canvas><script>
+const cv=document.getElementById('cv'),stats=document.getElementById('stats'),
+tip=document.getElementById('tip'),btn=document.getElementById('mode');
+let layout='force';
+btn.onclick=()=>{layout=layout==='force'?'tidy':'force';
+btn.textContent='layout: '+layout;};
+let data={nodes:[],stats:{}};
+const pos=new Map();
+// ---- view transform: zoom + pan, root pinned at world origin ----
+const view={k:1,tx:0,ty:0};
+let dragging=false,dx0=0,dy0=0;
+cv.addEventListener('wheel',e=>{e.preventDefault();
+  const f=Math.exp(-e.deltaY*0.0012);
+  const wx=(e.clientX-view.tx)/view.k,wy=(e.clientY-60-view.ty)/view.k;
+  view.k=Math.max(.05,Math.min(8,view.k*f));
+  view.tx=e.clientX-wx*view.k;view.ty=e.clientY-60-wy*view.k;},
+  {passive:false});
+cv.addEventListener('mousedown',e=>{dragging=true;dx0=e.clientX-view.tx;
+  dy0=e.clientY-view.ty;cv.classList.add('drag');tip.style.display='none';});
+addEventListener('mousemove',e=>{
+  if(dragging){view.tx=e.clientX-dx0;view.ty=e.clientY-dy0;return;}
+  hover(e);});
+addEventListener('mouseup',()=>{dragging=false;cv.classList.remove('drag');});
+
+function ensurePos(n){
+  if(pos.has(n.id))return;
+  const p=n.pid&&pos.get(n.pid);
+  pos.set(n.id,{x:p?p.x+(Math.random()-.5)*26:(Math.random()-.5)*40,
+                y:p?p.y+(Math.random()-.5)*26:(Math.random()-.5)*40,
+                vx:0,vy:0});
+}
+function forceStep(nodes,byId,rootId){
+  const CH=-120,LD=30,LS=.45,DAMP=.85,VMAX=6,RING=42,RK=.08;
+  const cell=80,grid=new Map();
+  nodes.forEach(n=>{const p=pos.get(n.id);
+    const k=(p.x/cell|0)+':'+(p.y/cell|0);
+    let b=grid.get(k);if(!b){b=[];grid.set(k,b);}b.push(n);});
+  nodes.forEach(n=>{const p=pos.get(n.id);
+    const gx=p.x/cell|0,gy=p.y/cell|0;
+    for(let ddx=-1;ddx<2;ddx++)for(let ddy=-1;ddy<2;ddy++){
+      const bin=grid.get((gx+ddx)+':'+(gy+ddy));if(!bin)continue;
+      for(const m of bin){if(m.id===n.id)continue;
+        const q=pos.get(m.id);let ax=p.x-q.x,ay=p.y-q.y;
+        let d2=ax*ax+ay*ay||1;if(d2>12000)continue;
+        const f=CH/d2;p.vx-=f*ax;p.vy-=f*ay;}}
+    // radial depth ring: keeps the tree readable — depth = distance from root
+    const r=Math.sqrt(p.x*p.x+p.y*p.y)||1,target=n.d*RING;
+    const rf=RK*(target-r)/r;p.vx+=p.x*rf;p.vy+=p.y*rf;});
+  nodes.forEach(n=>{if(!n.pid||!byId[n.pid])return;
+    const p=pos.get(n.id),q=pos.get(n.pid);
+    const ax=q.x-p.x,ay=q.y-p.y,d=Math.sqrt(ax*ax+ay*ay)||1;
+    const f=LS*(d-LD)/d;
+    p.vx+=ax*f;p.vy+=ay*f;q.vx-=ax*f*.3;q.vy-=ay*f*.3;});
+  nodes.forEach(n=>{const p=pos.get(n.id);
+    if(n.id===rootId){p.x=0;p.y=0;p.vx=0;p.vy=0;return;} // root pinned
+    p.vx=Math.max(-VMAX,Math.min(VMAX,p.vx*DAMP));
+    p.vy=Math.max(-VMAX,Math.min(VMAX,p.vy*DAMP));
+    p.x+=p.vx;p.y+=p.vy;});
+}
+function tidyPlace(nodes){
+  const W=innerWidth,H=innerHeight-60;
+  const depths={};nodes.forEach(n=>{(depths[n.d]=depths[n.d]||[]).push(n)});
+  const maxD=Math.max(...Object.keys(depths).map(Number));
+  Object.entries(depths).forEach(([d,ns])=>{
+    ns.sort((a,b)=>(a.pid||'').localeCompare(b.pid||'')||b.N-a.N);
+    ns.forEach((n,i)=>{const p=pos.get(n.id);
+      p.x=-W/2+60+(W-120)*d/Math.max(maxD,1);
+      p.y=-H/2+30+(H-60)*(i+0.5)/ns.length;p.vx=0;p.vy=0;});});
+}
+function rad(n){return 4;} // uniform size; visits shown as edge width
+function hover(e){
+  const mx=(e.clientX-view.tx)/view.k,my=(e.clientY-60-view.ty)/view.k;
+  let hit=null;
+  for(const n of data.nodes){const p=pos.get(n.id);if(!p)continue;
+    const d=Math.hypot(p.x-mx,p.y-my);
+    if(d<Math.max(6,rad(n))/Math.min(view.k,1)){hit=n;break;}}
+  if(!hit){tip.style.display='none';return;}
+  tip.style.display='block';
+  tip.style.left=(e.clientX+14)+'px';tip.style.top=(e.clientY-8)+'px';
+  tip.innerHTML=`<b>${hit.id.slice(0,8)}</b> ${hit.op||'root'}<br>
+  N=${hit.N} Q=${hit.Q.toFixed(3)}${hit.R!==undefined?
+  ' R='+hit.R.toFixed(3):''}<br>depth=${hit.d}`;
+}
+function draw(){
+  requestAnimationFrame(draw);
+  const W=innerWidth,H=innerHeight-60;cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);
+  // top ~400 by visits (ancestor-closed in MCTS: parent.N >= child.N)
+  let nodes=data.nodes;if(!nodes.length)return;
+  if(nodes.length>400){
+    const cut=[...nodes].sort((a,b)=>b.N-a.N)[399].N;
+    nodes=nodes.filter(n=>n.N>=cut);}
+  const byId={};nodes.forEach(n=>byId[n.id]=n);
+  const root=nodes.find(n=>!byId[n.pid]);
+  nodes.forEach(ensurePos);
+  if(view.tx===0&&view.ty===0){view.tx=W/2;view.ty=H/2;} // first-frame center
+  if(layout==='force')forceStep(nodes,byId,root&&root.id);
+  else tidyPlace(nodes);
+  ctx.setTransform(view.k,0,0,view.k,view.tx,view.ty);
+  const qs=nodes.map(n=>n.Q).sort((a,b)=>a-b);
+  const qlo=qs[Math.floor(qs.length*.05)],qhi=qs[Math.floor(qs.length*.95)];
+  ctx.strokeStyle='#3a3f49';
+  nodes.forEach(n=>{const p=byId[n.pid];if(!p)return;
+    const a=pos.get(n.id),b=pos.get(n.pid);
+    ctx.lineWidth=Math.min(7,.5+.55*Math.sqrt(n.N))/view.k; // visits -> width
+    ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(a.x,a.y);ctx.stroke();});
+  const hasR=nodes.some(n=>n.R!==undefined);
+  ctx.strokeStyle='#eda100';ctx.lineWidth=2/view.k;
+  if(hasR){
+    let best=nodes.reduce((a,b)=>((b.R??-1e9)>(a.R??-1e9)?b:a));
+    let cur=best;
+    while(cur&&byId[cur.pid]){const a=pos.get(cur.id),b=pos.get(cur.pid);
+      ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(a.x,a.y);ctx.stroke();
+      cur=byId[cur.pid];}
+  }else{
+    let cur=root;
+    while(cur){const kids=nodes.filter(n=>n.pid===cur.id);
+      if(!kids.length)break;const nx=kids.reduce((a,b)=>a.N>=b.N?a:b);
+      const a=pos.get(cur.id),b=pos.get(nx.id);
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+      cur=nx;}
+  }
+  nodes.forEach(n=>{const t=Math.max(0,Math.min(1,(n.Q-qlo)/(qhi-qlo+1e-9)));
+    const p=pos.get(n.id);
+    ctx.fillStyle=`rgb(${40+40*(1-t)},${80+120*t},${230-90*t})`;
+    ctx.beginPath();ctx.arc(p.x,p.y,rad(n),0,7);ctx.fill();});
+  if(root){const p=pos.get(root.id);ctx.strokeStyle='#eda100';
+    ctx.lineWidth=2/view.k;
+    ctx.beginPath();ctx.arc(p.x,p.y,rad(root)+3,0,7);ctx.stroke();}
+  ctx.setTransform(1,0,0,1,0,0);
+}
+// ---- live hyperparameters ----
+const sc=document.getElementById('s_c'),vc=document.getElementById('v_c'),
+sm=document.getElementById('s_m'),vm=document.getElementById('v_m');
+const sk=document.getElementById('s_k'),vk=document.getElementById('v_k');
+sc.oninput=()=>vc.textContent=Math.pow(10,+sc.value).toFixed(3);
+sm.oninput=()=>vm.textContent=Math.pow(10,+sm.value).toFixed(2);
+sk.oninput=()=>vk.textContent=Math.pow(2,+sk.value);
+document.getElementById('apply').onclick=async()=>{
+  await fetch('/params',{method:'POST',
+    body:JSON.stringify({c:Math.pow(10,+sc.value),
+                         step_mult:Math.pow(10,+sm.value),
+                         k:Math.pow(2,+sk.value)})});
+};
+fetch('/params').then(r=>r.json()).then(p=>{
+  if(p.c){sc.value=Math.log10(p.c);vc.textContent=(+p.c).toFixed(3);}
+  if(p.step_mult){sm.value=Math.log10(p.step_mult);
+    vm.textContent=(+p.step_mult).toFixed(2);}}).catch(()=>{});
+async function poll(){try{
+  data=await(await fetch('/state.json')).json();
+  const st=data.stats;
+  stats.innerHTML=`<span>iter <b>${st.iter||0}</b></span>
+  <span>nodes <b>${st.nodes||0}</b></span>
+  <span>depth <b>${st.maxdepth||0}</b></span>
+  <span>val <b>${st.val_acc>0?st.val_acc.toFixed(4):'&mdash;'}</b></span>
+  <span>best <b>${st.best>0?st.best.toFixed(4):'&mdash;'}</b></span>
+  <span>${st.flops||''} flops</span>`;
+  const live=new Set(data.nodes.map(n=>n.id));
+  for(const id of pos.keys())if(!live.has(id))pos.delete(id);
+}catch(e){}}
+setInterval(poll,2000);poll();requestAnimationFrame(draw);
+</script></body></html>

@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.pyc
+
+# Training run logs
+*.log
+
+# Model checkpoints (regenerable via the run_*.sh / train_*.py scripts)
+*.npz
+
+# MNIST dataset (downloaded)
+data/
+
+# Run markers
+*.marker
+
+# LaTeX build artifacts
+*.aux
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz

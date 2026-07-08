@@ -1,0 +1,270 @@
+<title>Dual-Projection Network — Topology</title>
+<style>
+  :root {
+    --paper: #f7f8f5; --card: #fdfdfb; --ink: #14161c; --ink2: #4a4f5a;
+    --muted: #6f7480; --hair: #dcdfd8; --excite: #2a78d6; --inhibit: #d94040;
+    --excite-soft: rgba(42,120,214,.14); --inhibit-soft: rgba(217,64,64,.13);
+    --node: #e8eae4; --accent: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) { :root {
+    --paper: #15171b; --card: #1c1f24; --ink: #edeef0; --ink2: #b9bcc4;
+    --muted: #858b96; --hair: #2e323a; --excite: #4d8fe0; --inhibit: #e05c5c;
+    --excite-soft: rgba(77,143,224,.18); --inhibit-soft: rgba(224,92,92,.16);
+    --node: #262a31;
+  }}
+  :root[data-theme="dark"] {
+    --paper: #15171b; --card: #1c1f24; --ink: #edeef0; --ink2: #b9bcc4;
+    --muted: #858b96; --hair: #2e323a; --excite: #4d8fe0; --inhibit: #e05c5c;
+    --excite-soft: rgba(77,143,224,.18); --inhibit-soft: rgba(224,92,92,.16);
+    --node: #262a31;
+  }
+  :root[data-theme="light"] {
+    --paper: #f7f8f5; --card: #fdfdfb; --ink: #14161c; --ink2: #4a4f5a;
+    --muted: #6f7480; --hair: #dcdfd8; --excite: #2a78d6; --inhibit: #d94040;
+    --excite-soft: rgba(42,120,214,.14); --inhibit-soft: rgba(217,64,64,.13);
+    --node: #e8eae4;
+  }
+  body { background: var(--paper); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    margin: 0; padding: 40px 24px 64px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  h1 { font-size: 22px; font-weight: 650; margin: 0 0 4px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 28px; font-size: 14px; }
+  .sub .mono { font-size: 13px; }
+  .diagram { background: var(--card); border: 1px solid var(--hair);
+    border-radius: 6px; padding: 18px 8px; overflow-x: auto; }
+  .diagram svg { display: block; min-width: 980px; margin: 0 auto; }
+  svg text { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    fill: var(--ink2); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px; margin-top: 22px; }
+  .card { background: var(--card); border: 1px solid var(--hair);
+    border-radius: 6px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .card p { margin: 0; font-size: 13.5px; color: var(--ink2); }
+  .card .mono { font-size: 12.5px; color: var(--ink); }
+  .ledger { margin-top: 22px; background: var(--card); border: 1px solid var(--hair);
+    border-radius: 6px; padding: 6px 16px; }
+  .ledger table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .ledger td { padding: 9px 8px; border-top: 1px solid var(--hair);
+    vertical-align: top; }
+  .ledger tr:first-child td { border-top: none; }
+  .ledger td:first-child { white-space: nowrap; color: var(--ink);
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
+    padding-right: 18px; }
+  .ledger td:last-child { color: var(--ink2); }
+  .key { display: flex; gap: 22px; margin: 14px 4px 0; font-size: 12.5px;
+    color: var(--ink2); flex-wrap: wrap; }
+  .key span { display: inline-flex; align-items: center; gap: 7px; }
+  .sw { width: 22px; height: 0; border-top: 2.5px solid; border-radius: 2px; }
+  .sw.e { border-color: var(--excite); }
+  .sw.i { border-color: var(--inhibit); border-top-style: dashed; }
+</style>
+
+<div class="wrap">
+  <h1>Dual-projection constrained network</h1>
+  <p class="sub">Fully connected, two layers:
+    <span class="mono">784&thinsp;(+1) &rarr; 64&thinsp;(+1) &rarr; 10</span>.
+    Every layer carries <em>two</em> nonnegative matrices — excitatory
+    <span class="mono">P</span> and inhibitory <span class="mono">N</span> —
+    so one input can project to the same neuron through both.
+    Total parameters: <span class="mono">2&times;(64&times;785) + 2&times;(10&times;65)
+    = 101,780</span>.</p>
+
+  <div class="diagram">
+  <svg viewBox="0 0 1040 470" width="1040" height="470" role="img"
+       aria-label="Network topology diagram">
+    <defs>
+      <pattern id="pxgrid" width="7" height="7" patternUnits="userSpaceOnUse">
+        <rect width="7" height="7" fill="none" stroke="var(--hair)" stroke-width="0.6"/>
+      </pattern>
+      <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7"
+              markerHeight="7" orient="auto">
+        <path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/>
+      </marker>
+    </defs>
+
+    <!-- ===== input pixel grid ===== -->
+    <text x="108" y="52" text-anchor="middle" font-size="12" fill="var(--ink)"
+          font-weight="600">input x</text>
+    <text x="108" y="68" text-anchor="middle" font-size="11">28&times;28 px &isin; [0,1]</text>
+    <rect x="10" y="80" width="196" height="196" fill="url(#pxgrid)"
+          stroke="var(--muted)" stroke-width="1" rx="2"/>
+    <!-- blob D on pixel grid -->
+    <circle cx="76" cy="150" r="26" fill="var(--excite-soft)"
+            stroke="var(--excite)" stroke-width="1" stroke-dasharray="3 3"/>
+    <circle cx="152" cy="216" r="14" fill="var(--excite-soft)"
+            stroke="var(--excite)" stroke-width="1" stroke-dasharray="3 3"/>
+    <path d="M100,158 C124,180 128,196 140,208" fill="none"
+          stroke="var(--excite)" stroke-width="1.2" marker-end="url(#arr)"
+          stroke-dasharray="4 3"/>
+    <text x="108" y="296" text-anchor="middle" font-size="10.5">
+      blob moves D&thinsp;/&thinsp;G act on this grid</text>
+
+    <!-- constant node input -->
+    <circle cx="108" cy="330" r="11" fill="var(--node)" stroke="var(--muted)"/>
+    <text x="108" y="334" text-anchor="middle" font-size="10" fill="var(--ink)">1</text>
+    <text x="108" y="358" text-anchor="middle" font-size="10.5">constant appended</text>
+    <text x="108" y="372" text-anchor="middle" font-size="10.5">(the only bias path)</text>
+
+    <!-- ===== edge bundles to hidden neuron ===== -->
+    <!-- excitatory bundle -->
+    <path d="M206,110 C300,110 330,160 396,172" fill="none"
+          stroke="var(--excite)" stroke-width="2.5" opacity="0.9"/>
+    <path d="M206,150 C290,152 330,168 396,176" fill="none"
+          stroke="var(--excite)" stroke-width="1.4" opacity="0.55"/>
+    <path d="M206,190 C290,192 330,178 396,180" fill="none"
+          stroke="var(--excite)" stroke-width="1.4" opacity="0.35"/>
+    <!-- inhibitory bundle from SAME sources -->
+    <path d="M206,118 C300,124 336,176 396,184" fill="none"
+          stroke="var(--inhibit)" stroke-width="2" opacity="0.85"
+          stroke-dasharray="6 4"/>
+    <path d="M206,232 C300,238 340,196 396,188" fill="none"
+          stroke="var(--inhibit)" stroke-width="1.3" opacity="0.5"
+          stroke-dasharray="6 4"/>
+    <!-- constant into hidden -->
+    <path d="M119,330 C240,330 330,240 396,192" fill="none"
+          stroke="var(--muted)" stroke-width="1" opacity="0.7"/>
+
+    <text x="300" y="96" text-anchor="middle" font-size="11.5"
+          fill="var(--excite)" font-weight="600">P&#8320; excitatory</text>
+    <text x="300" y="112" text-anchor="middle" font-size="10.5"
+          fill="var(--excite)">row sum = 1 (convex)</text>
+    <text x="300" y="262" text-anchor="middle" font-size="11.5"
+          fill="var(--inhibit)" font-weight="600">N&#8320; inhibitory</text>
+    <text x="300" y="278" text-anchor="middle" font-size="10.5"
+          fill="var(--inhibit)">each weight &le; 1</text>
+    <text x="300" y="180" text-anchor="middle" font-size="10"
+          fill="var(--muted)">same source, both signs &rarr; dual projection</text>
+
+    <!-- ===== hidden 8x8 grid ===== -->
+    <text x="470" y="52" text-anchor="middle" font-size="12" fill="var(--ink)"
+          font-weight="600">hidden layer</text>
+    <text x="470" y="68" text-anchor="middle" font-size="11">64 neurons on an 8&times;8 lattice</text>
+    <g>
+      <!-- 8x8 nodes -->
+      <g fill="var(--node)" stroke="var(--muted)" stroke-width="0.8">
+        <circle cx="404" cy="106" r="6"/><circle cx="423" cy="106" r="6"/><circle cx="442" cy="106" r="6"/><circle cx="461" cy="106" r="6"/><circle cx="480" cy="106" r="6"/><circle cx="499" cy="106" r="6"/><circle cx="518" cy="106" r="6"/><circle cx="537" cy="106" r="6"/>
+        <circle cx="404" cy="125" r="6"/><circle cx="423" cy="125" r="6"/><circle cx="442" cy="125" r="6"/><circle cx="461" cy="125" r="6"/><circle cx="480" cy="125" r="6"/><circle cx="499" cy="125" r="6"/><circle cx="518" cy="125" r="6"/><circle cx="537" cy="125" r="6"/>
+        <circle cx="404" cy="144" r="6"/><circle cx="423" cy="144" r="6"/><circle cx="442" cy="144" r="6"/><circle cx="461" cy="144" r="6"/><circle cx="480" cy="144" r="6"/><circle cx="499" cy="144" r="6"/><circle cx="518" cy="144" r="6"/><circle cx="537" cy="144" r="6"/>
+        <circle cx="404" cy="163" r="6"/><circle cx="423" cy="163" r="6"/><circle cx="442" cy="163" r="6"/><circle cx="461" cy="163" r="6"/><circle cx="480" cy="163" r="6"/><circle cx="499" cy="163" r="6"/><circle cx="518" cy="163" r="6"/><circle cx="537" cy="163" r="6"/>
+        <circle cx="404" cy="182" r="6"/><circle cx="423" cy="182" r="6"/><circle cx="442" cy="182" r="6"/><circle cx="461" cy="182" r="6"/><circle cx="480" cy="182" r="6"/><circle cx="499" cy="182" r="6"/><circle cx="518" cy="182" r="6"/><circle cx="537" cy="182" r="6"/>
+        <circle cx="404" cy="201" r="6"/><circle cx="423" cy="201" r="6"/><circle cx="442" cy="201" r="6"/><circle cx="461" cy="201" r="6"/><circle cx="480" cy="201" r="6"/><circle cx="499" cy="201" r="6"/><circle cx="518" cy="201" r="6"/><circle cx="537" cy="201" r="6"/>
+        <circle cx="404" cy="220" r="6"/><circle cx="423" cy="220" r="6"/><circle cx="442" cy="220" r="6"/><circle cx="461" cy="220" r="6"/><circle cx="480" cy="220" r="6"/><circle cx="499" cy="220" r="6"/><circle cx="518" cy="220" r="6"/><circle cx="537" cy="220" r="6"/>
+        <circle cx="404" cy="239" r="6"/><circle cx="423" cy="239" r="6"/><circle cx="442" cy="239" r="6"/><circle cx="461" cy="239" r="6"/><circle cx="480" cy="239" r="6"/><circle cx="499" cy="239" r="6"/><circle cx="518" cy="239" r="6"/><circle cx="537" cy="239" r="6"/>
+      </g>
+      <!-- the neuron receiving the drawn bundles -->
+      <circle cx="404" cy="182" r="8" fill="var(--excite)" opacity="0.9"/>
+      <!-- hidden-grid blob (move F) -->
+      <circle cx="499" cy="144" r="24" fill="var(--excite-soft)"
+              stroke="var(--excite)" stroke-width="1" stroke-dasharray="3 3"/>
+    </g>
+    <text x="470" y="272" text-anchor="middle" font-size="10.5">
+      a = relu(P&#8320;a&#8320; &minus; N&#8320;a&#8320;) &isin; [0,1] &nbsp;&middot;&nbsp; z &le; 1 by construction</text>
+    <text x="470" y="288" text-anchor="middle" font-size="10.5">
+      lattice blobs: move F &middot; correlation-graph blobs: move E</text>
+
+    <!-- constant node hidden -->
+    <circle cx="470" cy="330" r="11" fill="var(--node)" stroke="var(--muted)"/>
+    <text x="470" y="334" text-anchor="middle" font-size="10" fill="var(--ink)">1</text>
+    <text x="470" y="358" text-anchor="middle" font-size="10.5">constant appended again</text>
+
+    <!-- ===== bundles to output ===== -->
+    <path d="M545,144 C640,144 680,160 742,166" fill="none"
+          stroke="var(--excite)" stroke-width="2.2" opacity="0.85"/>
+    <path d="M545,182 C640,184 680,172 742,171" fill="none"
+          stroke="var(--excite)" stroke-width="1.3" opacity="0.45"/>
+    <path d="M545,152 C645,158 690,172 742,176" fill="none"
+          stroke="var(--inhibit)" stroke-width="1.8" opacity="0.8"
+          stroke-dasharray="6 4"/>
+    <path d="M481,330 C620,326 700,220 742,182" fill="none"
+          stroke="var(--muted)" stroke-width="1" opacity="0.7"/>
+    <text x="645" y="120" text-anchor="middle" font-size="11.5" fill="var(--ink)"
+          font-weight="600">P&#8321; / N&#8321;</text>
+    <text x="645" y="136" text-anchor="middle" font-size="10.5">same two constraints</text>
+
+    <!-- ===== output column ===== -->
+    <text x="790" y="52" text-anchor="middle" font-size="12" fill="var(--ink)"
+          font-weight="600">output</text>
+    <text x="790" y="68" text-anchor="middle" font-size="11">10 classes</text>
+    <g fill="var(--node)" stroke="var(--muted)" stroke-width="0.8">
+      <circle cx="762" cy="96" r="7"/><circle cx="762" cy="122" r="7"/>
+      <circle cx="762" cy="148" r="7"/><circle cx="762" cy="174" r="7"/>
+      <circle cx="762" cy="200" r="7"/><circle cx="762" cy="226" r="7"/>
+      <circle cx="762" cy="252" r="7"/><circle cx="762" cy="278" r="7"/>
+      <circle cx="762" cy="304" r="7"/><circle cx="762" cy="330" r="7"/>
+    </g>
+    <circle cx="762" cy="174" r="8" fill="var(--excite)" opacity="0.9"/>
+    <g font-size="10">
+      <text x="781" y="100">0</text><text x="781" y="126">1</text>
+      <text x="781" y="152">2</text><text x="781" y="178">3</text>
+      <text x="781" y="204">4</text><text x="781" y="230">5</text>
+      <text x="781" y="256">6</text><text x="781" y="282">7</text>
+      <text x="781" y="308">8</text><text x="781" y="334">9</text>
+    </g>
+    <path d="M800,174 L868,174" stroke="var(--muted)" stroke-width="1.2"
+          marker-end="url(#arr)"/>
+    <text x="905" y="168" text-anchor="middle" font-size="11.5" fill="var(--ink)"
+          font-weight="600">argmax</text>
+    <text x="905" y="184" text-anchor="middle" font-size="10.5">ties &rarr; lowest class</text>
+    <text x="790" y="368" text-anchor="middle" font-size="10.5">
+      outputs &isin; [0,1], all 10 in-range</text>
+
+    <!-- shape annotations -->
+    <text x="300" y="430" text-anchor="middle" font-size="11" fill="var(--ink)">
+      P&#8320;, N&#8320;: 64 &times; 785 each</text>
+    <text x="645" y="430" text-anchor="middle" font-size="11" fill="var(--ink)">
+      P&#8321;, N&#8321;: 10 &times; 65 each</text>
+  </svg>
+  </div>
+
+  <div class="key">
+    <span><span class="sw e"></span> excitatory projection (P, convex row)</span>
+    <span><span class="sw i"></span> inhibitory projection (N, each &le; 1)</span>
+    <span><span class="sw" style="border-color:var(--muted)"></span> constant-1 path</span>
+  </div>
+
+  <div class="ledger">
+    <table>
+      <tr><td>&Sigma;&#8342; P[r,k] = 1</td>
+          <td>each neuron&rsquo;s positive weights form a convex combination — an
+              averaging operator, so the excitatory drive can never exceed the
+              largest input.</td></tr>
+      <tr><td>0 &le; N[r,k] &le; 1</td>
+          <td>inhibition is bounded per synapse but not per neuron — a row of N
+              can sum to hundreds, which is why N must start near zero.</td></tr>
+      <tr><td>z = Pa &minus; Na &le; 1</td>
+          <td>a theorem, not an empirical check: inputs in [0,1] + convex P
+              force the pre-activation ceiling. Only the low side needs the
+              activation to clip.</td></tr>
+      <tr><td>a &isin; [0,1]</td>
+          <td>every unit&rsquo;s output stays in range for <em>all</em> inputs;
+              the verifier checks this structurally, so the constant-1 feature
+              is a legal input to the next layer.</td></tr>
+    </table>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h3>Pixel grid &middot; moves D&thinsp;/&thinsp;G</h3>
+      <p>Each hidden neuron&rsquo;s P-row <em>is</em> a 28&times;28 image on the
+         simplex. Blob tilts (D) and blob-pair transfers (G) exploit this
+         geometry; radius anneals <span class="mono">6&thinsp;px &rarr; 0.8&thinsp;px</span>.</p>
+    </div>
+    <div class="card">
+      <h3>Hidden lattice &middot; move F</h3>
+      <p>The 64 hidden neurons are arranged on an 8&times;8 grid. Output-layer
+         rows get blob moves over <em>that</em> lattice, pressuring the hidden
+         layer toward a topographic map.</p>
+    </div>
+    <div class="card">
+      <h3>Functional graph &middot; move E</h3>
+      <p>No geometry at all: hidden neurons whose activations correlate become
+         neighbors, and the blob is a heat-kernel column
+         <span class="mono">exp(&minus;tL)</span> on that graph, re-derived from
+         the live network every 1k steps.</p>
+    </div>
+  </div>
+</div>
